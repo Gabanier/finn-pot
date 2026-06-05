@@ -85,7 +85,7 @@ SCRIPTPATH=$(dirname "$SCRIPT")
 : ${PLATFORM_REPO_PATHS="/opt/xilinx/platforms"}
 : ${XRT_DEB_VERSION="xrt_202220.2.14.354_22.04-amd64-xrt"}
 : ${V80PP_DEB_PACKAGE=""}
-: ${FINN_HOST_BUILD_DIR="/tmp/$DOCKER_INST_NAME"}
+: ${FINN_HOST_BUILD_DIR="/mnt/sda1/mgr/finn_build_dir"}
 : ${FINN_DOCKER_TAG="xilinx/finn:$(OLD_PWD=$(pwd); cd $SCRIPTPATH; git describe --always --tags --dirty; cd $OLD_PWD).$XRT_DEB_VERSION"}
 : ${FINN_DOCKER_PREBUILT="0"}
 : ${FINN_DOCKER_RUN_AS_ROOT="0"}
@@ -100,6 +100,8 @@ SCRIPTPATH=$(dirname "$SCRIPT")
 : ${FINN_XRT_PATH=""}
 : ${FINN_DOCKER_NO_CACHE="0"}
 
+: ${FINN_XILINX_PATH=="/mnt/sda1/Xilinx"}
+: ${FINN_XILINX_VERSION="2024.2"}
 DOCKER_INTERACTIVE=""
 
 # Catch FINN_DOCKER_EXTRA options being passed in without a trailing space
@@ -278,7 +280,7 @@ if [ ! -z "$FINN_XILINX_PATH" ];then
     year=$((10#$year))
     minor=$((10#$minor))
 
-    if (( year > 24 )) || { (( year == 24 )) && (( minor > 2 )); }; then
+    if (( year > 26 )) || { (( year == 26 )) && (( minor > 2 )); }; then
       VIVADO_PATH="$FINN_XILINX_PATH/$FINN_XILINX_VERSION/Vivado"
       VITIS_PATH="$FINN_XILINX_PATH/$FINN_XILINX_VERSION/Vitis"
       HLS_PATH="$FINN_XILINX_PATH/$FINN_XILINX_VERSION/Vitis"
@@ -290,6 +292,10 @@ if [ ! -z "$FINN_XILINX_PATH" ];then
   else
     echo "FINN_XILINX_VERSION ($FINN_XILINX_VERSION) is not in the correct format (YYYY.1 or YYYY.2)"
   fi
+  VIVADO_PATH="$FINN_XILINX_PATH/Vivado/2024.2"
+  VITIS_PATH="$FINN_XILINX_PATH/Vitis/2024.2"
+  HLS_PATH="$FINN_XILINX_PATH/Vitis_HLS/2024.2"
+  echo "Using FINN_XILINX_VERSION $FINN_XILINX_VERSION, setting Vivado path to $VIVADO_PATH, Vitis path to $VITIS_PATH and HLS path to $HLS_PATH"
   DOCKER_EXEC+="-v $FINN_XILINX_PATH:$FINN_XILINX_PATH "
   if [ -d "$VIVADO_PATH" ];then
     DOCKER_EXEC+="-e "XILINX_VIVADO=$VIVADO_PATH" "
