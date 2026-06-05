@@ -125,6 +125,8 @@ class MVAU(HWCustomOp):
             "pumpedMemory": ("i", False, 0, {0, 1}),
             # dynamic input
             "dynamic_input": ("i", False, 0, {0, 1}),
+            # Add quantization scheme attribute to be able to set pow2 quantization for MVAU RTL cores
+            "quantization_scheme": ("s", False, ""),  
         }
         my_attrs.update(super().get_nodeattr_types())
         return my_attrs
