@@ -8,6 +8,6 @@
   },
     "MVAU_0": {
     "preferred_impl_style": "rtl",
-    "quantization_scheme": "pow2"
+    "quantization_scheme": ""
   }
 }

@@ -61,8 +61,8 @@ class Sub_Weights(Transformation):
         for n in model.graph.node:
             if n.op_type == "Conv":
                 model.set_initializer(n.input[1], new_weights)
+                model.set_tensor_datatype(n.input[1], DataType[f"INT{bitwidth}"])
                 # model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
-                model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
                 # print('changed', n.input[1], 'int7')
             if n.op_type == "Mul":
                 if mul_count == 0:
@@ -237,6 +237,21 @@ def build_posthack():
     )
     build.build_dataflow_cfg(model_file, cfg)
 
+def hw_reference(inp_nchw, weights, bitwidth=4):          # inp: integer UINT8 acts, NCHW
+    sf, w_q, exps = powers_of_two_quantizer(torch.as_tensor(weights), bitwidth)
+    E = exps.numpy().astype(np.int64).reshape(weights.shape[0], weights.shape[1])
+    half = 2**(bitwidth-1)
+    sign  = np.where(E >= half, -1, 1)
+    shift = E & (half - 1)
+    zero  = (shift == half - 1)                            # all-ones exp = zero code
+    a = np.rint(inp_nchw).astype(np.int64)
+    out = np.zeros((a.shape[0], E.shape[0], a.shape[2], a.shape[3]), np.int64)
+    for oc in range(E.shape[0]):
+        for ic in range(E.shape[1]):
+            if not zero[oc, ic]:
+                out[:, oc] += sign[oc, ic] * (a[:, ic] >> shift[oc, ic])   # floor!
+    return out, sf
+
 
 def test_verilator():
     BUILD_DIR = os.environ["FINN_BUILD_DIR"]
@@ -245,7 +260,9 @@ def test_verilator():
     #Load test input
     test_input = np.load(join(OUT_DATA_DIR,'test_input.npy')).transpose(0,3,1,2)
     #Load test output
-    test_output = np.load(join(OUT_DATA_DIR,'test_output.npy'))
+    # test_output = np.load(join(OUT_DATA_DIR,'test_output.npy'))
+    test_output, sf = hw_reference(test_input, torch.load(join(OUT_DATA_DIR,"test_weights.pt")), 4)
+    test_output = np.pad(test_output.astype(np.float32) * sf.numpy(), ((0,0),(0,0),(1,1),(1,1)))
 
     print(f"test_input.shape: {test_input.shape}")
 
@@ -281,9 +298,9 @@ def test_verilator():
 if __name__ == "__main__":
     ## FIRST, run the test to generate the ONNX model and test data
     ## dont forget to set BEHAVIORAL, in the generated MVAU_rtl wrapper
-    # build_prehack()
+    build_prehack()
     ## THEN, run the build_posthack to generate the RTL simulation model and run the simulation
-    # build_posthack()
+    build_posthack()
     test_verilator()
 
     ## Misc Tests
