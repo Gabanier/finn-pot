@@ -32,8 +32,8 @@ from qonnx.transformation.general import GiveUniqueNodeNames, GiveReadableTensor
 import qonnx.custom_op.registry as registry
 from finn.util.basic import get_rtlsim_trace_depth
 
-IN_CH = 3
-OUT_CH = 8
+IN_CH = 64
+OUT_CH = 64
 K_SIZE = 1
 BITW = 32
 OUT_DATA_DIR = "notebooks/pot_testbench/data"
@@ -61,8 +61,8 @@ class Sub_Weights(Transformation):
         for n in model.graph.node:
             if n.op_type == "Conv":
                 model.set_initializer(n.input[1], new_weights)
-                # model.set_tensor_datatype(n.input[1], DataType[f"INT{bitwidth}"])
-                model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
+                model.set_tensor_datatype(n.input[1], DataType[f"INT{bitwidth}"])
+                # model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
                 # print('changed', n.input[1], 'int7')
             if n.op_type == "Mul":
                 if mul_count == 0:
@@ -96,7 +96,7 @@ def powers_of_two_quantizer(weights, bitwidth=4):
 
 
 def create_test_inputs():
-    test_input = torch.randint(0, 256, (1, IN_CH, 5, 5)).float()
+    test_input = torch.randint(0, 256, (1, IN_CH, 16, 16)).float()
     np.save(join(OUT_DATA_DIR,'test_input.npy'), test_input.numpy().transpose(0, 2, 3, 1)) # save as NHWC
 
     w_float = torch.rand(OUT_CH, IN_CH, K_SIZE, K_SIZE)
@@ -162,6 +162,7 @@ def build_prehack():
     OUTPUT_DIR = join(BUILD_DIR,"pot_test")
     model_file = join(OUT_MDL_DIR,"conv.onnx")
     layer_file = join(LYR_CFG_DIR,"layers.json")
+    folding_file = join(LYR_CFG_DIR,"folding_config.json")
     BOARD = "KV260_SOM"
 
     build_steps_prehack = [
@@ -172,6 +173,7 @@ def build_prehack():
         "step_streamline",
         "step_convert_to_hw",
         "step_specialize_layers",
+        "step_apply_folding_config",
         "step_transpose_decomposition",
         step_unique_names,
         "step_create_dataflow_partition",
@@ -188,6 +190,7 @@ def build_prehack():
         split_large_fifos=True,
         synth_clk_period_ns=10,
         specialize_layers_config_file=layer_file,
+        folding_config_file=folding_file,
         board=BOARD,
         shell_flow_type=build_cfg.ShellFlowType.VIVADO_ZYNQ,
         steps=build_steps_prehack,
@@ -298,12 +301,12 @@ def test_verilator():
 if __name__ == "__main__":
     ## FIRST, run the test to generate the ONNX model and test data
     ## dont forget to set BEHAVIORAL, in the generated MVAU_rtl wrapper
-    # build_prehack()
+    build_prehack()
     ## THEN, run the build_posthack to generate the RTL simulation model and run the simulation
-    # build_posthack()
+    build_posthack()
     test_verilator()
 
     ## Misc Tests
     # create_test_inputs()
     # test_powers_of_two_quantizer()
-    # test()
+

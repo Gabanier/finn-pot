@@ -1,0 +1,8 @@
+{
+  "Defaults": {},
+  "MVAU_rtl_0": {
+    "PE": 16,
+    "SIMD": 16,
+    "ram_style": "auto"
+  }
+}
