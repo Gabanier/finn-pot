@@ -253,10 +253,6 @@ def test_verilator():
     child_model = ModelWrapper(join(dirc,"step_hw_ipgen.onnx"))
     child_model = child_model.transform(SetExecMode("rtlsim"))
     child_model = child_model.transform(PrepareRTLSim())
-    for node in child_model.graph.node:
-        inst = registry.getCustomOp(node)
-        if node.op_type == "MVAU_rtl":
-            inst.set_nodeattr("rtlsim_trace","/home/bankab/"+node.op_type+".vcd")
     child_model.save(join(dirc,"step_hw_ipgen_dataflow_child.onnx"))
 
     # parent model
