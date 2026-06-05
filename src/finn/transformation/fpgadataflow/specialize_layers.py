@@ -248,6 +248,14 @@ def _mvu_rtl_possible(n, fpgapart, model):
     if no_activation or not_binaryxnor_mode:
         return False
 
+    # Power-of-two check
+    if node_inst.get_nodeattr("quantization_scheme") == "pow2":
+        idt = node_inst.get_input_datatype()
+        wdt = node_inst.get_input_datatype(1)
+        inp_width_in_range = (2 <= idt.bitwidth() <= 8) or (idt.bitwidth() == 9 and idt.signed())
+        weight_width_in_range = 2 <= wdt.bitwidth() <= 8
+        return inp_width_in_range and weight_width_in_range
+    
     # check if weights are signed, if not return False
     wdt = node_inst.get_input_datatype(1)
     if not wdt.signed():

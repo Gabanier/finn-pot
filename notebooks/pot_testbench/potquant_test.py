@@ -32,14 +32,18 @@ from qonnx.transformation.general import GiveUniqueNodeNames, GiveReadableTensor
 import qonnx.custom_op.registry as registry
 from finn.util.basic import get_rtlsim_trace_depth
 
-IN_CH = 1
-OUT_CH = 3
+IN_CH = 3
+OUT_CH = 8
 K_SIZE = 1
 BITW = 32
-OUT_DATA_DIR = "notebook/testbench_python/data"
-OUT_MDL_DIR = "notebook/testbench_python/model"
-LYR_CFG_DIR = "notebook/testbench_python/layer_cfg"
+OUT_DATA_DIR = "notebooks/pot_testbench/data"
+OUT_MDL_DIR = "notebooks/pot_testbench/model"
+LYR_CFG_DIR = "notebooks/pot_testbench/layer_cfg"
 
+from brevitas.quant.scaled_int import Int8WeightPerTensorFloat
+from brevitas.inject.enum import ScalingImplType, RestrictValueType
+class Int4WeightPerTensorFloat(Int8WeightPerTensorFloat):
+    bit_width = 4
 
 class Sub_Weights(Transformation):
     """HACK - Substitute weights of a single CONV layer with pot quantized weights"""
@@ -54,14 +58,14 @@ class Sub_Weights(Transformation):
         sf, w_q, exponents = powers_of_two_quantizer(w_torch, bitwidth)
         new_weights = exponents.to(torch.float32).numpy()
         mul_count = 0
-        print(new_weights.max())
         for n in model.graph.node:
             if n.op_type == "Conv":
                 model.set_initializer(n.input[1], new_weights)
+                # model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
                 model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
                 # print('changed', n.input[1], 'int7')
             if n.op_type == "Mul":
-                if mul_count == 1:
+                if mul_count == 0:
                     model.set_initializer(n.input[1], sf.numpy())
                 else:
                     mul_count += 1
@@ -98,7 +102,7 @@ def create_test_inputs():
     w_float = torch.rand(OUT_CH, IN_CH, K_SIZE, K_SIZE)
     torch.save(w_float, join(OUT_DATA_DIR,"test_weights.pt"))
 
-def test_powers-of_two_quantizer():
+def test_powers_of_two_quantizer():
     # load test input
     test_input = np.load(join(OUT_DATA_DIR,'test_input.npy')).transpose(0,3,1,2)#-> convert back to NCHW
     test_input = torch.from_numpy(test_input).float()
@@ -207,7 +211,6 @@ def build_posthack():
         "step_set_fifo_depths",
         "step_create_stitched_ip",
         "step_measure_rtlsim_performance",
-        "step_out_of_context_synthesis",
         "step_synthesize_bitfile"
         # "step_make_pynq_driver",
         # "step_deployment_package",
@@ -239,7 +242,6 @@ def test_verilator():
     BUILD_DIR = os.environ["FINN_BUILD_DIR"]
     dirc = join(BUILD_DIR,"pot_test","intermediate_models")
     os.environ["RTLSIM_TRACE_DEPTH"] = "3"
-    quantization_factor = float(input("Enter quantization factor: "))
     #Load test input
     test_input = np.load(join(OUT_DATA_DIR,'test_input.npy')).transpose(0,3,1,2)
     #Load test output
@@ -266,24 +268,25 @@ def test_verilator():
     # Execute the model using the onnx executor, which will run the RTL simulation for the child model and return the outputs
     output_dict = oxe.execute_onnx(model_for_rtlsim, input_dict, True)
     print("Output from onnx executor (after RTL simulation):")
-    print(output_dict["global_out"]/quantization_factor)
+    print(output_dict["global_out"])
     print("Expected output (test_output):")
     print(test_output)
 
     print(f"Keys in output dictionary: {list(output_dict.keys())}")
     print(f"Output shape: {output_dict['global_out'].shape}")
     print(f"Test output shape: {test_output.shape}")
-    print(f"Error between simulated output and expected output: {np.linalg.norm(output_dict['global_out']/quantization_factor - test_output)}")
+    print(f"Error between simulated output and expected output: {np.linalg.norm(output_dict['global_out'] - test_output)}")
 
 
 if __name__ == "__main__":
     ## FIRST, run the test to generate the ONNX model and test data
     ## dont forget to set BEHAVIORAL, in the generated MVAU_rtl wrapper
-    build_prehack()
+    # build_prehack()
     ## THEN, run the build_posthack to generate the RTL simulation model and run the simulation
-    build_posthack()
+    # build_posthack()
     test_verilator()
 
     ## Misc Tests
-    # test_pot_quantizers()
+    # create_test_inputs()
+    # test_powers_of_two_quantizer()
     # test()
