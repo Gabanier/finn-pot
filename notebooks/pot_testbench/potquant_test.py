@@ -50,14 +50,15 @@ class Sub_Weights(Transformation):
     
     def apply(self, model):
         w_torch = torch.load(self.weights_path)
-        sf, w_q, exponents = powers_of_two_quantizer(w_torch, 4)
+        bitwidth = 4
+        sf, w_q, exponents = powers_of_two_quantizer(w_torch, bitwidth)
         new_weights = exponents.to(torch.float32).numpy()
         mul_count = 0
         print(new_weights.max())
         for n in model.graph.node:
             if n.op_type == "Conv":
                 model.set_initializer(n.input[1], new_weights)
-                model.set_tensor_datatype(n.input[1], DataType["INT4"])
+                model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
                 # print('changed', n.input[1], 'int7')
             if n.op_type == "Mul":
                 if mul_count == 1:
