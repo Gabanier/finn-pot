@@ -324,7 +324,21 @@ module mvu_vvu_axi #(
 		localparam int unsigned  A_WIDTH = 25 + 2*(VERSION > 1);     // Width of A datapath
 		localparam int unsigned  NUM_LANES = A_WIDTH == WEIGHT_WIDTH? 1 : 1 + (A_WIDTH - !NARROW_WEIGHTS - WEIGHT_WIDTH) / MIN_LANE_WIDTH;
 
-		if(!IS_MVU || ((VERSION > 2) && (NUM_LANES <= 3) && (WEIGHT_WIDTH <= 8) && (ACTIVATION_WIDTH <= 9))) begin : genINT8
+		if(POW2_WEIGHTS) begin : genPow2
+			initial $info("Using power-of-two right-shift kernel (mvu_bitshift) for %0dx%0d.",
+			              WEIGHT_WIDTH, ACTIVATION_WIDTH);
+			mvu_bitshift #(
+				.PE(PE), .SIMD(DSP_SIMD),
+				.WEIGHT_WIDTH(WEIGHT_WIDTH), .ACTIVATION_WIDTH(ACTIVATION_WIDTH), .ACCU_WIDTH(ACCU_WIDTH),
+				.SIGNED_ACTIVATIONS(SIGNED_ACTIVATIONS)
+			) core (
+				.clk(ap_clk), .rst, .en('1),
+				.last(dsp_last), .zero(dsp_zero), .w(dsp_w), .a(dsp_a),
+				.vld(dsp_vld), .p(dsp_p)
+			);
+		end : genPow2
+
+		else if(!IS_MVU || ((VERSION > 2) && (NUM_LANES <= 3) && (WEIGHT_WIDTH <= 8) && (ACTIVATION_WIDTH <= 9))) begin : genINT8
 			initial $info("Sidestepping to INT8 mode of DSP58 for %0dx%0d.", WEIGHT_WIDTH, ACTIVATION_WIDTH);
 			mvu_vvu_8sx9_dsp58 #(
 				.IS_MVU(IS_MVU),
@@ -339,19 +353,6 @@ module mvu_vvu_axi #(
 				.vld(dsp_vld), .p(dsp_p)
 			);
 		end : genINT8
-        else if(POW2_WEIGHTS) begin : genPow2
-			initial $info("Using power-of-two right-shift kernel (mvu_bitshift) for %0dx%0d.",
-			              WEIGHT_WIDTH, ACTIVATION_WIDTH);
-			mvu_bitshift #(
-				.PE(PE), .SIMD(DSP_SIMD),
-				.WEIGHT_WIDTH(WEIGHT_WIDTH), .ACTIVATION_WIDTH(ACTIVATION_WIDTH), .ACCU_WIDTH(ACCU_WIDTH),
-				.SIGNED_ACTIVATIONS(SIGNED_ACTIVATIONS)
-			) core (
-				.clk(ap_clk), .rst, .en('1),
-				.last(dsp_last), .zero(dsp_zero), .w(dsp_w), .a(dsp_a),
-				.vld(dsp_vld), .p(dsp_p)
-			);
-        end : genPow2
 		else begin : genSoftVec
 			mvu #(
 				.VERSION(VERSION),
@@ -370,7 +371,7 @@ module mvu_vvu_axi #(
 
 	if(1) begin : blkOutput
 		localparam int unsigned  CORE_PIPELINE_DEPTH =
-			POW2_WEIGHTS  ? 4 + $clog2(SIMD) + (SIMD == 1) :
+			POW2_WEIGHTS  ? 4 + $clog2(SIMD):
 			VERSION == 3  ? 3 + (SEGMENTLEN == 0? 0 : ((SIMD+2)/3 -1)/SEGMENTLEN) :
 			/* else */      3 + $clog2(SIMD+1) + (SIMD == 1);
 
