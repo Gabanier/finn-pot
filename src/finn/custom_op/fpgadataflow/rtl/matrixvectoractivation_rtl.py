@@ -51,6 +51,7 @@ class MVAU_rtl(MVAU, RTLBackend):
         my_attrs = {
             # Double-pumped DSPs enabled
             "pumpedCompute": ("i", False, 0, {0, 1}),
+            "pow2Weights":   ("i", False, 0, {0, 1}),
         }
         my_attrs.update(MVAU.get_nodeattr_types(self))
         my_attrs.update(RTLBackend.get_nodeattr_types(self))
@@ -170,6 +171,9 @@ class MVAU_rtl(MVAU, RTLBackend):
             "mvu_vvu_axi.sv",
             "replay_buffer.sv",
             "mvu.sv",
+            #add the PoT quantization compute core to 
+            #the list of verilog files to be copied to the build directory for IP generation
+            "mvu_bitshift.sv", 
             "mvu_vvu_8sx9_dsp58.sv",
             "add_multi.sv",
         ]
@@ -351,6 +355,11 @@ class MVAU_rtl(MVAU, RTLBackend):
             [str(1)] if (self.get_input_datatype(0).min() < 0) else [str(0)]
         )
         code_gen_dict["$SEGMENTLEN$"] = [str(self._resolve_segment_len(clk))]
+        
+        #PoT quantization related parameters
+        quantization_scheme = self.get_nodeattr("quantization_scheme")
+        pow2_weights = 1 if quantization_scheme == "pow2" else 0
+        code_gen_dict["$POW2_WEIGHTS$"] = [str(pow2_weights)]
 
         return template_path, code_gen_dict
 
@@ -367,6 +376,9 @@ class MVAU_rtl(MVAU, RTLBackend):
             "mvu_vvu_axi.sv",
             "replay_buffer.sv",
             "mvu.sv",
+            #add the PoT quantization compute core to 
+            #the list of verilog files to be copied to the build directory for IP generation
+            "mvu_bitshift.sv", 
             "mvu_vvu_8sx9_dsp58.sv",
             "add_multi.sv",
         ]
