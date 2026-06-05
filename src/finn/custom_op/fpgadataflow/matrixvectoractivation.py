@@ -496,6 +496,15 @@ class MVAU(HWCustomOp):
             upper_range = calculate_matvec_accumulator_range(upper_worst, idt)
             acc_min = min(min(lower_range), min(upper_range))
             acc_max = max(max(lower_range), max(upper_range))
+        elif self.get_nodeattr("quantization_scheme") == "pow2":
+            ww = self.get_input_datatype(1).bitwidth()
+            exp_bits = ww - 1
+            enc = np.round(weights).astype(np.int64)
+            exp = enc & ((1 << exp_bits) - 1)
+            sign = (enc >> exp_bits) & 1
+            zero_code = (1 << exp_bits) - 1
+            bound_w = np.where(exp == zero_code, 0.0, np.where(sign == 1, -1.0, 1.0))
+            (acc_min, acc_max) = calculate_matvec_accumulator_range(bound_w, idt)
         else:
             (acc_min, acc_max) = calculate_matvec_accumulator_range(weights, idt)
 
