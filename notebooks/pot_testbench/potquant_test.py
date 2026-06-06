@@ -61,8 +61,8 @@ class Sub_Weights(Transformation):
         for n in model.graph.node:
             if n.op_type == "Conv":
                 model.set_initializer(n.input[1], new_weights)
-                model.set_tensor_datatype(n.input[1], DataType[f"INT{bitwidth}"])
-                # model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
+                # model.set_tensor_datatype(n.input[1], DataType[f"INT{bitwidth}"])
+                model.set_tensor_datatype(n.input[1], DataType[f"UINT{bitwidth}"])
                 # print('changed', n.input[1], 'int7')
             if n.op_type == "Mul":
                 if mul_count == 0:
@@ -71,6 +71,14 @@ class Sub_Weights(Transformation):
                     mul_count += 1
         return (model,False)
     
+
+def step_pin_mvau_weights_int4(model: ModelWrapper, cfg: build_cfg.DataflowBuildConfig):
+    for node in model.graph.node:
+        if node.op_type in ("MVAU_rtl", "MVAU_hls", "MVAU"):
+            getCustomOp(node).set_nodeattr("weightDataType", "INT4")
+            model.set_tensor_datatype(node.input[1], DataType["INT4"])
+    return model
+
 
 def powers_of_two_quantizer(weights, bitwidth=4):
     w_module = torch.absolute(weights)
@@ -178,6 +186,7 @@ def build_prehack():
         step_unique_names,
         "step_create_dataflow_partition",
         "step_minimize_bit_width",
+        # step_pin_mvau_weights_int4,
         "step_hw_codegen",
         "step_hw_ipgen",
     ]
@@ -188,7 +197,7 @@ def build_prehack():
         standalone_thresholds=True,
         auto_fifo_depths=False,
         split_large_fifos=True,
-        synth_clk_period_ns=10,
+        synth_clk_period_ns=5,
         specialize_layers_config_file=layer_file,
         folding_config_file=folding_file,
         board=BOARD,
@@ -203,6 +212,12 @@ def build_prehack():
     )
     build.build_dataflow_cfg(model_file, cfg)
 
+from finn.transformation.fpgadataflow.annotate_cycles import AnnotateCycles
+
+def step_annotate_cycles(model: ModelWrapper, cfg: build_cfg.DataflowBuildConfig):
+    return model.transform(AnnotateCycles())
+
+
 def build_posthack():
     BUILD_DIR = os.environ["FINN_BUILD_DIR"]
     OUTPUT_DIR = join(BUILD_DIR,"pot_test")
@@ -212,6 +227,7 @@ def build_posthack():
 
     build_steps_posthack = [
         "step_set_fifo_depths",
+        step_annotate_cycles,
         "step_create_stitched_ip",
         "step_measure_rtlsim_performance",
         "step_synthesize_bitfile"
@@ -225,13 +241,14 @@ def build_posthack():
         standalone_thresholds=True,
         auto_fifo_depths=False,
         split_large_fifos=True,
-        synth_clk_period_ns=10,
+        synth_clk_period_ns=5,
         specialize_layers_config_file=layer_file,
         board=BOARD,
         shell_flow_type=build_cfg.ShellFlowType.VIVADO_ZYNQ,
         steps=build_steps_posthack,
         generate_outputs=[
             build_cfg.DataflowOutputType.ESTIMATE_REPORTS,
+            build_cfg.DataflowOutputType.OOC_SYNTH,
             build_cfg.DataflowOutputType.STITCHED_IP,
             build_cfg.DataflowOutputType.BITFILE,
             build_cfg.DataflowOutputType.PYNQ_DRIVER,

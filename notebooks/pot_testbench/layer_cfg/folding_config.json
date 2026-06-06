@@ -1,8 +1,8 @@
 {
   "Defaults": {},
   "MVAU_rtl_0": {
-    "PE": 16,
-    "SIMD": 16,
+    "PE": 32,
+    "SIMD": 32,
     "ram_style": "auto"
   }
 }

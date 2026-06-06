@@ -71,28 +71,36 @@ module mvu_bitshift #(
     assign vld = L[PIPE_DEPTH];
     uwire  acc_rst = L[PIPE_DEPTH-1];
 
+    logic [SIMD-1:0][ACTIVATION_WIDTH-1:0]  A1    = '0;
+    logic                                   Zero1 = '0;
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            A1    <= '0;
+            Zero1 <= '0;
+        end else if (en) begin
+            A1    <= a;
+            Zero1 <= zero;
+        end
+    end
+
     for (genvar c = 0; c < PE; c++) begin : genPipes
         uwire signed [PP_WIDTH-1:0]  pp[SIMD];
 
         for (genvar s = 0; s < SIMD; s++) begin : genSIMD
 
-            logic [ACTIVATION_WIDTH-1:0]  A1 = '0;
-            logic [EXP_BITS-1:0]          E1 = '0;   // right-shift exponent
-            logic                         S1 = '0;   // sign: 
-            logic                         Z1 = '0;   // zero flag 
+            logic [EXP_BITS-1:0]  E1 = '0;   // right-shift exponent
+            logic                 S1 = '0;   // sign
 
             always_ff @(posedge clk) begin
                 if (rst) begin
-                    A1 <= '0;  E1 <= '0;  S1 <= '0;  Z1 <= '0;
+                    E1 <= '0;  S1 <= '0;
                 end else if (en) begin
-                    A1 <= a[s];
                     S1 <= w[c][s][WEIGHT_WIDTH-1];
                     E1 <= w[c][s][EXP_BITS-1:0];
-                    // Zero: module-level flag  OR  reserved all-ones exponent code
-                    Z1 <= zero || (&w[c][s][EXP_BITS-1:0]);
                 end
             end
 
+            uwire  Z1 = Zero1 || (&E1);
             logic signed [PP_WIDTH-1:0]  PP2 = '0;
 
             always_ff @(posedge clk) begin
@@ -104,9 +112,9 @@ module mvu_bitshift #(
                     if (Z1) begin
                         shifted = '0;
                     end else if (SIGNED_ACTIVATIONS) begin
-                        shifted = $signed(A1) >>> E1;
+                        shifted = $signed(A1[s]) >>> E1;
                     end else begin
-                        shifted = $signed({1'b0, A1}) >> E1;
+                        shifted = $signed({1'b0, A1[s]}) >> E1;
                     end
 
                     PP2 <= S1 ? -shifted : shifted;
